@@ -348,7 +348,7 @@
             } catch (error) {
                 statusBox.style.backgroundColor = "#dc3545";
                 statusBox.textContent = error instanceof TypeError
-                    ? "Could not reach the server. Check your connection and try again."
+                    ? `Could not reach the server at ${apiBaseUrl}. Make sure the backend is running and try again.`
                     : error.message || "Sign-in failed. Please try again.";
                 statusBox.style.display = "block";
             } finally {
