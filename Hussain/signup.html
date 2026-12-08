@@ -5,8 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="api-config.js"></script>
     <title>KAAMKAAJ Signup</title>
-    <link rel="stylesheet" href="https://pyscript.net/releases/2024.1.1/core.css">
-    <script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
     <style>
         * {
             margin: 0;
@@ -201,7 +199,7 @@
         <div id="worker-section" class="form-section">
             <h2>Worker Sign Up</h2>
             <div class="divider">Register as Worker</div>
-            <div>
+            <form id="worker-signup-form">
                 <div class="form-group">
                     <label for="w-fname">Name / (ಹೆಸರು)</label>
                     <input type="text" id="w-fname" required placeholder="Enter Name">
@@ -219,13 +217,13 @@
                     <label for="w-reg-password">Create Password / (ಗುಪ್ತಪದವನ್ನು ರಚಿಸಿ)</label>
                     <input type="password" id="w-reg-password" required minlength="8" placeholder="At least 8 characters">
                 </div>
-                <button type="button" class="btn btn-worker" id="worker-signup-btn">
+                <button type="submit" class="btn btn-worker" id="worker-signup-btn">
                     Register as Worker / (ಕೆಲಸಗಾರರಾಗಿ ನೋಂದಾಯಿಸಿ)
                 </button>
                 <div class="signup-link">
                     Already have an account? <a href="login.html" style="color: #0056b3;">Log In</a>
                 </div>
-            </div>
+            </form>
         </div>
 
         <!-- USER SIGNUP SECTION -->
@@ -235,7 +233,7 @@
             </div>
             <h2>User Sign Up</h2>
             <div class="divider">Register as User</div>
-            <div>
+            <form id="user-signup-form">
                 <div class="form-group">
                     <label for="u-name">Full Name</label>
                     <input type="text" id="u-name" required placeholder="Enter full name">
@@ -257,13 +255,13 @@
                     <label for="u-reg-password">Create Password</label>
                     <input type="password" id="u-reg-password" required minlength="8" placeholder="Min. 8 characters">
                 </div>
-                <button type="button" class="btn btn-user" id="user-signup-btn">
+                <button type="submit" class="btn btn-user" id="user-signup-btn">
                     Create User Account
                 </button>
                 <div class="signup-link">
                     Already have an account? <a href="login.html" style="color: #28a745;">Log In</a>
                 </div>
-            </div>
+            </form>
         </div>
 
     </div>
@@ -296,114 +294,116 @@
                     link.href = `login.html?redirect=${encodeURIComponent(redirectParam)}`;
                 });
             }
+
+            const updateLoginRole = () => {
+                const role = document.getElementById("worker-tab").checked ? "worker" : "user";
+                document.querySelectorAll(".signup-link a").forEach(link => {
+                    const url = new URL(link.href, window.location.href);
+                    url.searchParams.set("role", role);
+                    link.href = url.pathname.split("/").pop() + url.search;
+                });
+            };
+            document.querySelectorAll(".tab-input").forEach(tab => {
+                tab.addEventListener("change", updateLoginRole);
+            });
+            updateLoginRole();
+
+            fetch(`${window.PRONTO_API_BASE_URL}/auth/me`, {
+                credentials: "include",
+                cache: "no-store"
+            }).then(async (response) => {
+                if (!response.ok) return;
+                const account = await response.json();
+                if (!account.authenticated) return;
+                if (redirectParam) {
+                    const parsedRedirect = new URL(redirectParam, window.location.href);
+                    if (parsedRedirect.origin === window.location.origin) {
+                        window.location.replace(parsedRedirect.href);
+                        return;
+                    }
+                }
+                window.location.replace(account.role === "worker" ? "workers_home.html" : "home.html");
+            }).catch(() => {});
         });
     </script>
 
-<script type="py">
-from pyscript import when
-from pyodide.http import pyfetch
-import js
-import json
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const statusBox = document.getElementById("status-message");
+        const apiBaseUrl = window.PRONTO_API_BASE_URL;
 
-@when("click", "#worker-signup-btn")
-async def handle_worker_signup(event):
-    name = js.document.getElementById("w-fname").value.strip()
-    phone = js.document.getElementById("w-reg-phone").value.strip()
-    service_area = js.document.getElementById("w-service-area").value.strip()
-    password = js.document.getElementById("w-reg-password").value.strip()
-    
-    payload = {
-        "worker_name": name,
-        "phone_number": phone,
-        "service_area": service_area,
-        "worker_pass": password
-    }
-    
-    response = await pyfetch(
-        f"{js.window.PRONTO_API_BASE_URL}/worker-signup",
-        method="POST",
-        headers={"Content-Type": "application/json"},
-        body=json.dumps(payload),
-        credentials="include"
-    )
-    
-    result = await response.json()
-    status_box = js.document.getElementById("status-message")
-    if status_box:
-        if response.status == 200 and result.get("status") == "success":
-            status_box.style.backgroundColor = "#0056b3"
-            status_box.innerText = f"🎉 {result['message']}"
-            status_box.style.display = "block"
-            js.document.getElementById("w-fname").value = ""
-            js.document.getElementById("w-reg-phone").value = ""
-            js.document.getElementById("w-service-area").value = ""
-            js.document.getElementById("w-reg-password").value = ""
-            url_params = js.URLSearchParams.new(js.window.location.search)
-            redirect_url = url_params.get("redirect")
-            if redirect_url and (redirect_url.startswith("//") or redirect_url.startswith("\\") or ":" in redirect_url or "\\" in redirect_url):
-                redirect_url = None
-            dest = f"login.html?redirect={js.encodeURIComponent(redirect_url)}" if redirect_url else "login.html"
-            js.window.location.assign(dest)
-        else:
-            status_box.style.backgroundColor = "#dc3545"
-            status_box.innerText = f"❌ {result.get('detail', result.get('message', 'Registration failed'))}"
-            status_box.style.display = "block"
-            js.document.getElementById("w-fname").value = ""
-            js.document.getElementById("w-reg-phone").value = ""
-            js.document.getElementById("w-service-area").value = ""
-            js.document.getElementById("w-reg-password").value = ""
+        async function submitSignup(event, role) {
+            event.preventDefault();
+            const form = event.currentTarget;
+            if (!form.reportValidity()) return;
 
-@when("click", "#user-signup-btn")
-async def handle_user_signup(event):
-    name = js.document.getElementById("u-name").value.strip()
-    email = js.document.getElementById("u-reg-email").value.strip()
-    phone = js.document.getElementById("u-phone").value.strip()
-    address = js.document.getElementById("u-address").value.strip()
-    password = js.document.getElementById("u-reg-password").value.strip()
-    
-    payload = {
-        "username": name,
-        "email": email,
-        "phone_no": phone,
-        "address": address,
-        "password": password
-    }
-    
-    response = await pyfetch(
-        f"{js.window.PRONTO_API_BASE_URL}/signup",
-        method="POST",
-        headers={"Content-Type": "application/json"},
-        body=json.dumps(payload),
-        credentials="include"
-    )
-    
-    result = await response.json()
-    status_box = js.document.getElementById("status-message")
-    if status_box:
-        if response.status == 200 and result.get("status") == "success":
-            status_box.style.backgroundColor = "#28a745"
-            status_box.innerText = f"🎉 {result['message']}"
-            status_box.style.display = "block"
-            js.document.getElementById("u-name").value = ""
-            js.document.getElementById("u-reg-email").value = ""
-            js.document.getElementById("u-phone").value = ""
-            js.document.getElementById("u-address").value = ""
-            js.document.getElementById("u-reg-password").value = ""
-            url_params = js.URLSearchParams.new(js.window.location.search)
-            redirect_url = url_params.get("redirect")
-            if redirect_url and (redirect_url.startswith("//") or redirect_url.startswith("\\") or ":" in redirect_url or "\\" in redirect_url):
-                redirect_url = None
-            dest = f"login.html?redirect={js.encodeURIComponent(redirect_url)}" if redirect_url else "login.html"
-            js.window.location.assign(dest)
-        else:
-            status_box.style.backgroundColor = "#dc3545"
-            status_box.innerText = f"❌ {result.get('detail', result.get('message', 'Registration failed'))}"
-            status_box.style.display = "block"
-            js.document.getElementById("u-name").value = ""
-            js.document.getElementById("u-reg-email").value = ""
-            js.document.getElementById("u-phone").value = ""
-            js.document.getElementById("u-address").value = ""
-            js.document.getElementById("u-reg-password").value = ""
+            const worker = role === "worker";
+            const button = document.getElementById(worker ? "worker-signup-btn" : "user-signup-btn");
+            const payload = worker
+                ? {
+                    worker_name: document.getElementById("w-fname").value.trim(),
+                    phone_number: document.getElementById("w-reg-phone").value.trim(),
+                    service_area: document.getElementById("w-service-area").value.trim(),
+                    worker_pass: document.getElementById("w-reg-password").value
+                }
+                : {
+                    username: document.getElementById("u-name").value.trim(),
+                    email: document.getElementById("u-reg-email").value.trim(),
+                    phone_no: document.getElementById("u-phone").value.trim(),
+                    address: document.getElementById("u-address").value.trim(),
+                    password: document.getElementById("u-reg-password").value
+                };
+
+            statusBox.style.backgroundColor = worker ? "#0056b3" : "#28a745";
+            statusBox.textContent = "Creating your account...";
+            statusBox.style.display = "block";
+            button.disabled = true;
+
+            try {
+                const response = await fetch(`${apiBaseUrl}/${worker ? "worker-signup" : "signup"}`, {
+                    method: "POST",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (!response.ok || result.status !== "success") {
+                    const detail = Array.isArray(result.detail)
+                        ? result.detail.map(error => error.msg).join(" ")
+                        : result.detail || result.message;
+                    throw new Error(detail || "Registration failed.");
+                }
+
+                localStorage.setItem("loggedIn", "true");
+                localStorage.setItem("userName", result.name || "");
+                localStorage.setItem("userType", role);
+                statusBox.style.backgroundColor = worker ? "#0056b3" : "#28a745";
+                statusBox.textContent = result.message || "Account created successfully.";
+                statusBox.style.display = "block";
+
+                const requestedRedirect = new URLSearchParams(window.location.search).get("redirect");
+                if (requestedRedirect) {
+                    const parsedRedirect = new URL(requestedRedirect, window.location.href);
+                    if (parsedRedirect.origin === window.location.origin) {
+                        window.location.replace(parsedRedirect.href);
+                        return;
+                    }
+                }
+                window.location.replace(worker ? "workers_home.html" : "home.html");
+            } catch (error) {
+                statusBox.style.backgroundColor = "#dc3545";
+                statusBox.textContent = error instanceof TypeError
+                    ? `Could not reach the server at ${apiBaseUrl}.`
+                    : error.message || "Registration failed.";
+                statusBox.style.display = "block";
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        document.getElementById("worker-signup-form").addEventListener("submit", event => submitSignup(event, "worker"));
+        document.getElementById("user-signup-form").addEventListener("submit", event => submitSignup(event, "user"));
+    });
 </script>
 
 </body>
