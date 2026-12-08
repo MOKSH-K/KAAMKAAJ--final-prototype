@@ -10,6 +10,31 @@
         getApiBase: function () {
             return window.PRONTO_API_BASE_URL || window.location.origin;
         },
+        getDestination: function (role, requestedRedirect) {
+            const homePage = role === "worker" ? "workers_home.html" : "home.html";
+            if (!requestedRedirect) return homePage;
+
+            try {
+                const destination = new URL(requestedRedirect, window.location.href);
+                if (destination.origin !== window.location.origin) return homePage;
+
+                const page = destination.pathname.split("/").pop();
+                const allowedPages = role === "worker"
+                    ? new Set(["workers_home.html"])
+                    : new Set([
+                        "home.html",
+                        "about.html",
+                        "contactpage.html",
+                        "moksh_homeservices.html",
+                        "packages.html",
+                        "booking_submission.html",
+                        "booking_waiting.html"
+                    ]);
+                return allowedPages.has(page) ? destination.href : homePage;
+            } catch (error) {
+                return homePage;
+            }
+        },
         check: async function (requiredRole) {
             try {
                 const response = await fetch(`${this.getApiBase()}/auth/me`, {

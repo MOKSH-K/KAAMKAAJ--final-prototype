@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>KAAMKAAJ Login</title>
     <script src="api-config.js"></script>
+    <script src="auth-session.js"></script>
     <style>
         * {
             margin: 0;
@@ -188,8 +189,8 @@
             <img src="../images/kaamkaaj_logo_blue_v2.svg" alt="Logo" height="100px" width="200px" class="kaam">
         </div>
 
-        <input type="radio" id="worker-tab" name="portal-switch" class="tab-input" checked style="display:none;">
-        <input type="radio" id="user-tab" name="portal-switch" class="tab-input" style="display:none;">
+        <input type="radio" id="worker-tab" name="portal-switch" class="tab-input" style="display:none;">
+        <input type="radio" id="user-tab" name="portal-switch" class="tab-input" checked style="display:none;">
         
         <div class="toggle-container">
             <div class="toggle-bg"></div>
@@ -297,15 +298,7 @@
                 localStorage.setItem("loggedIn", "true");
                 localStorage.setItem("userName", account.name || "");
                 localStorage.setItem("userType", account.role || "");
-                const requestedRedirect = redirectParam;
-                if (requestedRedirect) {
-                    const parsedRedirect = new URL(requestedRedirect, window.location.href);
-                    if (parsedRedirect.origin === window.location.origin) {
-                        window.location.replace(parsedRedirect.href);
-                        return;
-                    }
-                }
-                window.location.replace(account.role === "worker" ? "workers_home.html" : "home.html");
+                window.location.replace(window.KaamkaajAuth.getDestination(account.role, redirectParam));
             }).catch(() => {});
         });
     </script>
@@ -382,14 +375,7 @@
                 }
                 const params = new URLSearchParams(window.location.search);
                 const requestedRedirect = params.get("redirect");
-                let destination = worker ? "workers_home.html" : "home.html";
-                if (requestedRedirect) {
-                    const parsedRedirect = new URL(requestedRedirect, window.location.href);
-                    if (parsedRedirect.origin === window.location.origin) {
-                        destination = parsedRedirect.href;
-                    }
-                }
-                window.location.assign(destination);
+                window.location.assign(window.KaamkaajAuth.getDestination(role, requestedRedirect));
             } catch (error) {
                 statusBox.style.backgroundColor = "#dc3545";
                 statusBox.textContent = error instanceof TypeError

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="api-config.js"></script>
+    <script src="auth-session.js"></script>
     <title>KAAMKAAJ Signup</title>
     <style>
         * {
@@ -184,8 +185,8 @@
             <img src="../images/kaamkaaj_logo_blue_v2.svg" alt="Logo" height="100px" width="200px" class="kaam">
         </div>
 
-        <input type="radio" id="worker-tab" name="portal-switch" class="tab-input" checked style="display:none;">
-        <input type="radio" id="user-tab" name="portal-switch" class="tab-input" style="display:none;">
+        <input type="radio" id="worker-tab" name="portal-switch" class="tab-input" style="display:none;">
+        <input type="radio" id="user-tab" name="portal-switch" class="tab-input" checked style="display:none;">
         
         <div class="toggle-container">
             <div class="toggle-bg"></div>
@@ -287,7 +288,7 @@
             } else if (userPages.has(redirectPage)) {
                 document.getElementById("user-tab").checked = true;
             } else {
-                document.getElementById("worker-tab").checked = true;
+                document.getElementById("user-tab").checked = true;
             }
             if (redirectParam) {
                 document.querySelectorAll(".signup-link a").forEach(link => {
@@ -315,14 +316,7 @@
                 if (!response.ok) return;
                 const account = await response.json();
                 if (!account.authenticated) return;
-                if (redirectParam) {
-                    const parsedRedirect = new URL(redirectParam, window.location.href);
-                    if (parsedRedirect.origin === window.location.origin) {
-                        window.location.replace(parsedRedirect.href);
-                        return;
-                    }
-                }
-                window.location.replace(account.role === "worker" ? "workers_home.html" : "home.html");
+                window.location.replace(window.KaamkaajAuth.getDestination(account.role, redirectParam));
             }).catch(() => {});
         });
     </script>
@@ -389,14 +383,7 @@
                 statusBox.style.display = "block";
 
                 const requestedRedirect = new URLSearchParams(window.location.search).get("redirect");
-                if (requestedRedirect) {
-                    const parsedRedirect = new URL(requestedRedirect, window.location.href);
-                    if (parsedRedirect.origin === window.location.origin) {
-                        window.location.replace(parsedRedirect.href);
-                        return;
-                    }
-                }
-                window.location.replace(worker ? "workers_home.html" : "home.html");
+                window.location.replace(window.KaamkaajAuth.getDestination(role, requestedRedirect));
             } catch (error) {
                 statusBox.style.backgroundColor = "#dc3545";
                 statusBox.textContent = error instanceof TypeError
