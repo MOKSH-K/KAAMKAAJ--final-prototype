@@ -21,7 +21,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = Path(os.getenv("KAAMKAAJ_DATABASE", BASE_DIR / "kaamkaaj.db"))
 SESSION_COOKIE = "kaamkaaj_session"
-SESSION_DURATION = timedelta(days=7)
+SESSION_DURATION = timedelta(days=30)
 BOOKING_RESPONSE_WINDOW = timedelta(minutes=2)
 PASSWORD_ITERATIONS = 310_000
 SERVICES = {
@@ -45,6 +45,9 @@ PROPERTY_TYPES = {
     "other",
 }
 USER_ONLY_PAGES = {
+    "home.html",
+    "about.html",
+    "contactpage.html",
     "moksh_homeservices.html",
     "packages.html",
     "booking_submission.html",
@@ -420,7 +423,15 @@ def login_account(
 
 
 @app.get("/")
-def root() -> FileResponse:
+def root(request: Request) -> Response:
+    try:
+        account = get_current_account(request)
+    except HTTPException:
+        account = None
+    if account is None:
+        return RedirectResponse("/login.html")
+    if account.role == "worker":
+        return RedirectResponse("/workers_home.html")
     return FileResponse(BASE_DIR / "home.html")
 
 
