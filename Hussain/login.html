@@ -269,6 +269,40 @@
                     link.href = `signup.html?redirect=${encodeURIComponent(redirectParam)}`;
                 });
             }
+
+            const updateSignupRole = () => {
+                const role = document.getElementById("worker-tab").checked ? "worker" : "user";
+                document.querySelectorAll(".signup-link a").forEach(link => {
+                    const url = new URL(link.href, window.location.href);
+                    url.searchParams.set("role", role);
+                    link.href = url.pathname.split("/").pop() + url.search;
+                });
+            };
+            document.querySelectorAll(".tab-input").forEach(tab => {
+                tab.addEventListener("change", updateSignupRole);
+            });
+            updateSignupRole();
+
+            fetch(`${window.PRONTO_API_BASE_URL}/auth/me`, {
+                credentials: "include",
+                cache: "no-store"
+            }).then(async (response) => {
+                if (!response.ok) return;
+                const account = await response.json();
+                if (!account.authenticated) return;
+                localStorage.setItem("loggedIn", "true");
+                localStorage.setItem("userName", account.name || "");
+                localStorage.setItem("userType", account.role || "");
+                const requestedRedirect = redirectParam;
+                if (requestedRedirect) {
+                    const parsedRedirect = new URL(requestedRedirect, window.location.href);
+                    if (parsedRedirect.origin === window.location.origin) {
+                        window.location.replace(parsedRedirect.href);
+                        return;
+                    }
+                }
+                window.location.replace(account.role === "worker" ? "workers_home.html" : "home.html");
+            }).catch(() => {});
         });
     </script>
 
