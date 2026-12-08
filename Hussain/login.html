@@ -205,11 +205,11 @@
             <form id="worker-login-form">
                 <div class="form-group">
                     <label for="w-phone">Worker Phone number / (ಕೆಲಸಗಾರರ ದೂರವಾಣಿ ಸಂಖ್ಯೆ)</label>
-                    <input type="tel" id="w-phone" required minlength="7" maxlength="30" autocomplete="tel" placeholder="Enter Phone number">
+                    <input type="tel" id="w-phone" name="phone" required minlength="7" maxlength="30" autocomplete="tel" placeholder="Enter Phone number">
                 </div>
                 <div class="form-group">
                     <label for="w-password">Password / (ಗುಪ್ತಪದ)</label>
-                    <input type="password" id="w-password" required maxlength="128" autocomplete="current-password" placeholder="••••••••">
+                    <input type="password" id="w-password" name="password" required maxlength="128" autocomplete="current-password" placeholder="••••••••">
                 </div>
                 <button type="submit" class="btn btn-worker" id="worker-login-btn">
                     Log In / (ಲಾಗಿನ್)
@@ -229,11 +229,11 @@
             <form id="user-login-form">
                 <div class="form-group">
                     <label for="u-email">Email</label>
-                    <input type="email" id="u-email" required maxlength="254" autocomplete="username" placeholder="Enter email">
+                    <input type="email" id="u-email" name="email" required maxlength="254" autocomplete="username" placeholder="Enter email">
                 </div>
                 <div class="form-group">
                     <label for="u-password">Password</label>
-                    <input type="password" id="u-password" required maxlength="128" autocomplete="current-password" placeholder="••••••••">
+                    <input type="password" id="u-password" name="password" required maxlength="128" autocomplete="current-password" placeholder="••••••••">
                 </div>
                 <button type="submit" class="btn btn-user" id="user-login-btn">
                     Log In
@@ -263,6 +263,10 @@
                 document.getElementById("worker-tab").checked = true;
             } else if (roleParam === "user" || (!roleParam && userPages.has(redirectPage))) {
                 document.getElementById("user-tab").checked = true;
+            }
+            const rememberedWorkerPhone = localStorage.getItem("kaamkaaj-worker-phone") || "";
+            if (rememberedWorkerPhone) {
+                document.getElementById("w-phone").value = rememberedWorkerPhone;
             }
             if (redirectParam) {
                 document.querySelectorAll(".signup-link a").forEach(link => {
@@ -369,6 +373,13 @@
                 localStorage.setItem("loggedIn", "true");
                 localStorage.setItem("userName", result.name || "");
                 localStorage.setItem("userType", role);
+                if (worker) {
+                    localStorage.setItem("kaamkaaj-worker-phone", phone.value.trim());
+                    localStorage.setItem("kaamkaaj-last-account-role", "worker");
+                    localStorage.setItem("kaamkaaj-remembered-worker", "true");
+                } else {
+                    localStorage.setItem("kaamkaaj-last-account-role", "user");
+                }
                 const params = new URLSearchParams(window.location.search);
                 const requestedRedirect = params.get("redirect");
                 let destination = worker ? "workers_home.html" : "home.html";

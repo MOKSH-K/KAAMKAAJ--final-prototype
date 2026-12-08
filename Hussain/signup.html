@@ -206,7 +206,7 @@
                 </div>
                 <div class="form-group">
                     <label for="w-reg-phone">Phone Number / (ದೂರವಾಣಿ ಸಂಖ್ಯೆ)</label>
-                    <input type="tel" id="w-reg-phone" required placeholder="10-digit number">
+                    <input type="tel" id="w-reg-phone" name="phone" required autocomplete="tel" placeholder="10-digit number">
                 </div>
                 <div class="form-group">
                     <label for="w-service-area">Service Area / (ಸೇವಾ ಪ್ರದೇಶ)</label>
@@ -215,7 +215,7 @@
                 </div>
                 <div class="form-group">
                     <label for="w-reg-password">Create Password / (ಗುಪ್ತಪದವನ್ನು ರಚಿಸಿ)</label>
-                    <input type="password" id="w-reg-password" required minlength="8" placeholder="At least 8 characters">
+                    <input type="password" id="w-reg-password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
                 </div>
                 <button type="submit" class="btn btn-worker" id="worker-signup-btn">
                     Register as Worker / (ಕೆಲಸಗಾರರಾಗಿ ನೋಂದಾಯಿಸಿ)
@@ -377,6 +377,13 @@
                 localStorage.setItem("loggedIn", "true");
                 localStorage.setItem("userName", result.name || "");
                 localStorage.setItem("userType", role);
+                if (worker) {
+                    localStorage.setItem("kaamkaaj-worker-phone", document.getElementById("w-reg-phone").value.trim());
+                    localStorage.setItem("kaamkaaj-last-account-role", "worker");
+                    localStorage.setItem("kaamkaaj-remembered-worker", "true");
+                } else {
+                    localStorage.setItem("kaamkaaj-last-account-role", "user");
+                }
                 statusBox.style.backgroundColor = worker ? "#0056b3" : "#28a745";
                 statusBox.textContent = result.message || "Account created successfully.";
                 statusBox.style.display = "block";
