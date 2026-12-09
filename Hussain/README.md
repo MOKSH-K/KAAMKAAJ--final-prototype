@@ -47,6 +47,9 @@ The services, packages, and booking pages require an active user login and
 redirect signed-out visitors to the login page while preserving the requested
 page for after login. The worker homepage is restricted to worker accounts and
 displays the worker name from the authenticated session.
+Sessions remain active until the user logs out or clears their browser cookies.
+Authenticated users are redirected away from the login and signup pages, and
+those links are hidden from pages that use the shared authentication script.
 
 For HTTPS deployments, set `KAAMKAAJ_COOKIE_SECURE=true` and serve the frontend
 from a trusted origin.
