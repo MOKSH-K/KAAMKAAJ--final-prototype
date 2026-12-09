@@ -7,6 +7,18 @@
             localStorage.removeItem("userName");
             localStorage.removeItem("userType");
         },
+        hideAuthenticationLinks: function () {
+            document.querySelectorAll('a[href]').forEach(function (link) {
+                const destination = new URL(link.href, window.location.href);
+                const page = destination.pathname.split("/").pop().toLowerCase();
+                if (
+                    destination.origin === window.location.origin &&
+                    (page === "login.html" || page === "signup.html")
+                ) {
+                    link.remove();
+                }
+            });
+        },
         getApiBase: function () {
             return window.PRONTO_API_BASE_URL || window.location.origin;
         },
@@ -48,6 +60,7 @@
                     return null;
                 }
                 const account = await response.json();
+                this.hideAuthenticationLinks();
                 if (requiredRole && account.role !== requiredRole) {
                     window.location.replace(account.role === "worker" ? "workers_home.html" : "home.html");
                     return null;
