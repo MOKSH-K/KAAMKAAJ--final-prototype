@@ -21,7 +21,6 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = Path(os.getenv("KAAMKAAJ_DATABASE", BASE_DIR / "kaamkaaj.db"))
 SESSION_COOKIE = "kaamkaaj_session"
-SESSION_DURATION = timedelta(days=30)
 BOOKING_RESPONSE_WINDOW = timedelta(minutes=2)
 PASSWORD_ITERATIONS = 310_000
 SERVICES = {
@@ -98,7 +97,7 @@ def initialize_database() -> None:
                 role TEXT NOT NULL CHECK(role IN ('user', 'worker')),
                 account_id INTEGER NOT NULL,
                 csrf_token TEXT NOT NULL,
-                expires_at TEXT NOT NULL,
+                expires_at TEXT,
                 created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS service_requests (
@@ -123,6 +122,35 @@ def initialize_database() -> None:
             );
             """
         )
+        session_columns = {
+            row["name"]: row for row in connection.execute("PRAGMA table_info(sessions)")
+        }
+        if session_columns["expires_at"]["notnull"]:
+            connection.execute("ALTER TABLE sessions RENAME TO sessions_with_expiration")
+            connection.execute(
+                """
+                CREATE TABLE sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    role TEXT NOT NULL CHECK(role IN ('user', 'worker')),
+                    account_id INTEGER NOT NULL,
+                    csrf_token TEXT NOT NULL,
+                    expires_at TEXT,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO sessions (
+                    token_hash, role, account_id, csrf_token, expires_at, created_at
+                )
+                SELECT token_hash, role, account_id, csrf_token, NULL, created_at
+                FROM sessions_with_expiration
+                WHERE expires_at > ?
+                """,
+                (timestamp(),),
+            )
+            connection.execute("DROP TABLE sessions_with_expiration")
         request_columns = {
             row["name"] for row in connection.execute("PRAGMA table_info(service_requests)")
         }
@@ -333,7 +361,10 @@ def set_session_cookie(response: Response, account_id: int, role: str) -> str:
     csrf_token = secrets.token_urlsafe(32)
     now = utc_now()
     with get_connection() as connection:
-        connection.execute("DELETE FROM sessions WHERE expires_at <= ?", (timestamp(now),))
+        connection.execute(
+            "DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at <= ?",
+            (timestamp(now),),
+        )
         connection.execute(
             """
             INSERT INTO sessions (token_hash, role, account_id, csrf_token, expires_at, created_at)
@@ -344,14 +375,14 @@ def set_session_cookie(response: Response, account_id: int, role: str) -> str:
                 role,
                 account_id,
                 csrf_token,
-                timestamp(now + SESSION_DURATION),
+                None,
                 timestamp(now),
             ),
         )
     response.set_cookie(
         SESSION_COOKIE,
         session_token,
-        max_age=int(SESSION_DURATION.total_seconds()),
+        expires=datetime(9999, 12, 31, tzinfo=timezone.utc),
         httponly=True,
         secure=os.getenv("KAAMKAAJ_COOKIE_SECURE", "false").lower() == "true",
         samesite="lax",
@@ -381,7 +412,7 @@ def get_current_account(request: Request) -> AccountSession:
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Please sign in.")
-        if datetime.fromisoformat(row["expires_at"]) <= utc_now():
+        if row["expires_at"] and datetime.fromisoformat(row["expires_at"]) <= utc_now():
             connection.execute(
                 "DELETE FROM sessions WHERE token_hash = ?", (token_digest(session_token),)
             )
