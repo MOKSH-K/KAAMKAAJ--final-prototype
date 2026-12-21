@@ -4,13 +4,14 @@ import hashlib
 import hmac
 import os
 import secrets
-import sqlite3
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from typing import Annotated, Any, Iterator
+from typing import Annotated, Any, Generator, Literal
 from urllib.parse import urlencode
 
+import psycopg
+from psycopg.rows import dict_row
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
@@ -19,7 +20,8 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 BASE_DIR = Path(__file__).resolve().parent
-DATABASE_PATH = Path(os.getenv("KAAMKAAJ_DATABASE", BASE_DIR / "kaamkaaj.db"))
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+MIGRATION_DIR = BASE_DIR / "migrations"
 SESSION_COOKIE = "kaamkaaj_session"
 BOOKING_RESPONSE_WINDOW = timedelta(minutes=2)
 PASSWORD_ITERATIONS = 310_000
@@ -55,11 +57,35 @@ USER_ONLY_PAGES = {
 WORKER_ONLY_PAGES = {"workers_home.html"}
 
 
+class PostgresConnection:
+    def __init__(self, connection: Any) -> None:
+        self.connection = connection
+
+    def execute(self, statement: str, parameters: tuple[Any, ...] = ()) -> Any:
+        return self.connection.execute(statement.replace("?", "%s"), parameters)
+
+    def commit(self) -> None:
+        self.connection.commit()
+
+    def rollback(self) -> None:
+        self.connection.rollback()
+
+    def close(self) -> None:
+        self.connection.close()
+
+
 @contextmanager
-def get_connection() -> Iterator[sqlite3.Connection]:
-    connection = sqlite3.connect(DATABASE_PATH, timeout=10)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
+def get_connection() -> Generator[Any, None, None]:
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL must be configured for PostgreSQL.")
+    connection = PostgresConnection(
+        psycopg.connect(
+            DATABASE_URL,
+            connect_timeout=10,
+            prepare_threshold=None,
+            row_factory=dict_row,
+        )
+    )
     try:
         yield connection
         connection.commit()
@@ -71,134 +97,38 @@ def get_connection() -> Iterator[sqlite3.Connection]:
 
 
 def initialize_database() -> None:
-    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL must be configured for PostgreSQL.")
+
     with get_connection() as connection:
-        connection.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL,
-                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                phone TEXT NOT NULL,
-                address TEXT NOT NULL DEFAULT '',
-                password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS workers (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL,
-                phone TEXT NOT NULL UNIQUE,
-                service_area TEXT NOT NULL DEFAULT '',
-                password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS sessions (
-                token_hash TEXT PRIMARY KEY,
-                role TEXT NOT NULL CHECK(role IN ('user', 'worker')),
-                account_id INTEGER NOT NULL,
-                csrf_token TEXT NOT NULL,
-                expires_at TEXT,
-                created_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS service_requests (
-                id INTEGER PRIMARY KEY,
-                user_id INTEGER NOT NULL REFERENCES users(id),
-                services TEXT NOT NULL,
-                property_type TEXT,
-                created_at TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending'
-                    CHECK(status IN ('pending', 'accepted')),
-                worker_id INTEGER REFERENCES workers(id),
-                cancelled_at TEXT,
-                accepted_at TEXT,
-                address TEXT NOT NULL DEFAULT ''
-            );
-            CREATE TABLE IF NOT EXISTS contact_submissions (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL,
-                phone TEXT NOT NULL,
-                description TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-            """
-        )
-        session_columns = {
-            row["name"]: row for row in connection.execute("PRAGMA table_info(sessions)")
-        }
-        if session_columns["expires_at"]["notnull"]:
-            connection.execute("ALTER TABLE sessions RENAME TO sessions_with_expiration")
-            connection.execute(
-                """
-                CREATE TABLE sessions (
-                    token_hash TEXT PRIMARY KEY,
-                    role TEXT NOT NULL CHECK(role IN ('user', 'worker')),
-                    account_id INTEGER NOT NULL,
-                    csrf_token TEXT NOT NULL,
-                    expires_at TEXT,
-                    created_at TEXT NOT NULL
-                )
-                """
-            )
-            connection.execute(
-                """
-                INSERT INTO sessions (
-                    token_hash, role, account_id, csrf_token, expires_at, created_at
-                )
-                SELECT token_hash, role, account_id, csrf_token, NULL, created_at
-                FROM sessions_with_expiration
-                WHERE expires_at > ?
-                """,
-                (timestamp(),),
-            )
-            connection.execute("DROP TABLE sessions_with_expiration")
-        request_columns = {
-            row["name"] for row in connection.execute("PRAGMA table_info(service_requests)")
-        }
-        user_columns = {row["name"] for row in connection.execute("PRAGMA table_info(users)")}
-        worker_columns = {row["name"] for row in connection.execute("PRAGMA table_info(workers)")}
-        if "address" not in user_columns:
-            connection.execute("ALTER TABLE users ADD COLUMN address TEXT NOT NULL DEFAULT ''")
-        if "service_area" not in worker_columns:
-            connection.execute(
-                "ALTER TABLE workers ADD COLUMN service_area TEXT NOT NULL DEFAULT ''"
-            )
-        if "status" not in request_columns:
-            connection.execute(
-                "ALTER TABLE service_requests ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'"
-            )
-        if "worker_id" not in request_columns:
-            connection.execute(
-                "ALTER TABLE service_requests ADD COLUMN worker_id INTEGER REFERENCES workers(id)"
-            )
-        if "cancelled_at" not in request_columns:
-            connection.execute(
-                "ALTER TABLE service_requests ADD COLUMN cancelled_at TEXT"
-            )
-        if "accepted_at" not in request_columns:
-            connection.execute(
-                "ALTER TABLE service_requests ADD COLUMN accepted_at TEXT"
-            )
-        if "address" not in request_columns:
-            connection.execute(
-                "ALTER TABLE service_requests ADD COLUMN address TEXT NOT NULL DEFAULT ''"
-            )
         connection.execute(
             """
-            UPDATE service_requests
-            SET address = COALESCE(
-                (SELECT address FROM users WHERE users.id = service_requests.user_id),
-                ''
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
-            WHERE address = ''
             """
         )
-        connection.execute(
-            """
-            UPDATE service_requests
-            SET accepted_at = created_at
-            WHERE status = 'accepted' AND accepted_at IS NULL
-            """
-        )
+        connection.execute("ALTER TABLE schema_migrations ENABLE ROW LEVEL SECURITY")
+        connection.execute("SELECT pg_advisory_xact_lock(734513842)")
+        migrations = sorted(MIGRATION_DIR.glob("*.sql"))
+        if not migrations:
+            raise RuntimeError(f"No PostgreSQL migrations found in {MIGRATION_DIR}.")
+        for migration in migrations:
+            version = int(migration.name.split("_", 1)[0])
+            applied = connection.execute(
+                "SELECT 1 FROM schema_migrations WHERE version = %s",
+                (version,),
+            ).fetchone()
+            if applied:
+                continue
+            for statement in migration.read_text(encoding="utf-8").split(";"):
+                if statement.strip():
+                    connection.execute(statement)
+            connection.execute(
+                "INSERT INTO schema_migrations (version) VALUES (%s)",
+                (version,),
+            )
 
 
 def utc_now() -> datetime:
@@ -207,6 +137,35 @@ def utc_now() -> datetime:
 
 def timestamp(value: datetime | None = None) -> str:
     return (value or utc_now()).isoformat()
+
+
+def parse_timestamp(value: datetime | str) -> datetime:
+    return value if isinstance(value, datetime) else datetime.fromisoformat(value)
+
+
+def format_timestamp(value: datetime | str) -> str:
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+def secure_cookie_enabled() -> bool:
+    configured_value = os.getenv("KAAMKAAJ_COOKIE_SECURE")
+    if configured_value is not None:
+        return configured_value.lower() == "true"
+    return bool(os.getenv("VERCEL"))
+
+
+def session_cookie_options() -> tuple[bool, Literal["lax", "strict", "none"]]:
+    secure = secure_cookie_enabled()
+    same_site = os.getenv("KAAMKAAJ_COOKIE_SAMESITE", "lax").strip().lower()
+    if same_site not in {"lax", "strict", "none"}:
+        raise RuntimeError("KAAMKAAJ_COOKIE_SAMESITE must be lax, strict, or none.")
+    if same_site == "none" and not secure:
+        raise RuntimeError("SameSite=None cookies require KAAMKAAJ_COOKIE_SECURE=true.")
+    if same_site == "lax":
+        return secure, "lax"
+    if same_site == "strict":
+        return secure, "strict"
+    return secure, "none"
 
 
 def hash_password(password: str) -> str:
@@ -375,17 +334,17 @@ def set_session_cookie(response: Response, account_id: int, role: str) -> str:
                 role,
                 account_id,
                 csrf_token,
-                None,
+                timestamp(now + timedelta(days=30)),
                 timestamp(now),
             ),
         )
+    secure, same_site = session_cookie_options()
     response.set_cookie(
         SESSION_COOKIE,
         session_token,
-        expires=datetime(9999, 12, 31, tzinfo=timezone.utc),
         httponly=True,
-        secure=os.getenv("KAAMKAAJ_COOKIE_SECURE", "false").lower() == "true",
-        samesite="lax",
+        secure=secure,
+        samesite=same_site,
         path="/",
     )
     return csrf_token
@@ -412,7 +371,7 @@ def get_current_account(request: Request) -> AccountSession:
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Please sign in.")
-        if row["expires_at"] and datetime.fromisoformat(row["expires_at"]) <= utc_now():
+        if row["expires_at"] and parse_timestamp(row["expires_at"]) <= utc_now():
             connection.execute(
                 "DELETE FROM sessions WHERE token_hash = ?", (token_digest(session_token),)
             )
@@ -483,19 +442,24 @@ def signup_user(data: UserSignup, response: Response) -> dict[str, str]:
                 """
                 INSERT INTO users (name, email, phone, address, password_hash, created_at)
                 VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING id
                 """,
                 (
                     name,
-                    data.email,
+                    str(data.email).strip().lower(),
                     phone,
                     data.address,
                     hash_password(data.password),
                     timestamp(),
                 ),
             )
-    except sqlite3.IntegrityError as exc:
-        raise HTTPException(status_code=409, detail="An account with that email already exists.") from exc
-    return login_account(response, "user", cursor.lastrowid, name, "Account created successfully.")
+            user_id = cursor.fetchone()["id"]
+    except psycopg.errors.UniqueViolation as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="An account using that email address already exists. Please log in.",
+        ) from exc
+    return login_account(response, "user", user_id, name, "Account created successfully.")
 
 
 @app.post("/worker-signup")
@@ -510,19 +474,21 @@ def signup_worker(data: WorkerSignup, response: Response) -> dict[str, str]:
                 """
                 INSERT INTO workers (name, phone, service_area, password_hash, created_at)
                 VALUES (?, ?, ?, ?, ?)
+                RETURNING id
                 """,
                 (name, phone, data.service_area, hash_password(data.worker_pass), timestamp()),
             )
-    except sqlite3.IntegrityError as exc:
+            worker_id = cursor.fetchone()["id"]
+    except psycopg.errors.UniqueViolation as exc:
         raise HTTPException(status_code=409, detail="A worker account with that phone number already exists.") from exc
-    return login_account(response, "worker", cursor.lastrowid, name, "Worker account created successfully.")
+    return login_account(response, "worker", worker_id, name, "Worker account created successfully.")
 
 
 @app.post("/login")
 def login_user(data: UserLogin, response: Response) -> dict[str, str]:
     with get_connection() as connection:
         user = connection.execute(
-            "SELECT id, name, password_hash FROM users WHERE email = ? COLLATE NOCASE",
+            "SELECT id, name, password_hash FROM users WHERE LOWER(email) = LOWER(?)",
             (str(data.email),),
         ).fetchone()
     if user is None or not verify_password(data.password, user["password_hash"]):
@@ -579,12 +545,13 @@ def logout(request: Request, response: Response) -> dict[str, str]:
             connection.execute(
                 "DELETE FROM sessions WHERE token_hash = ?", (token_digest(session_token),)
             )
+    secure, same_site = session_cookie_options()
     response.delete_cookie(
         SESSION_COOKIE,
         path="/",
         httponly=True,
-        secure=os.getenv("KAAMKAAJ_COOKIE_SECURE", "false").lower() == "true",
-        samesite="lax",
+        secure=secure,
+        samesite=same_site,
     )
     return {"status": "success", "message": "Logged out successfully."}
 
@@ -603,10 +570,11 @@ def create_service_request(
             """
             INSERT INTO service_requests (user_id, services, property_type, created_at, status, address)
             VALUES (?, ?, ?, ?, 'pending', ?)
+            RETURNING id
             """,
             (
                 account.account_id,
-                ",".join(data.services),
+                data.services,
                 data.property_type,
                 timestamp(),
                 data.address,
@@ -616,9 +584,10 @@ def create_service_request(
             "UPDATE users SET address = ? WHERE id = ?",
             (data.address, account.account_id),
         )
+        request_id = cursor.fetchone()["id"]
     return {
         "status": "success",
-        "id": cursor.lastrowid,
+        "id": request_id,
         "booking_status": "pending",
         "message": "Booking created successfully.",
     }
@@ -646,15 +615,15 @@ def get_service_request_status(request_id: int, account: CurrentAccount) -> dict
     booking_status = "cancelled" if row["cancelled_at"] else row["status"]
     if (
         booking_status == "pending"
-        and utc_now() >= datetime.fromisoformat(row["created_at"]) + BOOKING_RESPONSE_WINDOW
+        and utc_now() >= parse_timestamp(row["created_at"]) + BOOKING_RESPONSE_WINDOW
     ):
         booking_status = "unavailable"
     return {
         "id": row["id"],
-        "services": row["services"].split(","),
+        "services": row["services"],
         "property_type": row["property_type"],
         "status": booking_status,
-        "created_at": row["created_at"],
+        "created_at": format_timestamp(row["created_at"]),
         "worker_name": row["worker_name"] if booking_status == "accepted" else None,
         "worker_phone": row["worker_phone"] if booking_status == "accepted" else None,
         "worker_service_area": (
@@ -727,9 +696,9 @@ def list_pending_service_requests(account: CurrentAccount) -> dict[str, Any]:
         "requests": [
             {
                 "id": row["id"],
-                "services": row["services"].split(","),
+                "services": row["services"],
                 "property_type": row["property_type"],
-                "created_at": row["created_at"],
+                "created_at": format_timestamp(row["created_at"]),
                 "customer_name": row["customer_name"],
                 "customer_email": row["customer_email"],
                 "customer_phone": row["customer_phone"],
@@ -795,8 +764,8 @@ def get_worker_activity(account: CurrentAccount) -> dict[str, Any]:
         "activities": [
             {
                 "id": row["id"],
-                "services": row["services"].split(","),
-                "accepted_at": row["accepted_at"],
+                "services": row["services"],
+                "accepted_at": format_timestamp(row["accepted_at"]),
                 "customer_name": row["customer_name"],
             }
             for row in rows
@@ -839,7 +808,7 @@ def accept_service_request(
             if (
                 exists["status"] == "pending"
                 and utc_now()
-                >= datetime.fromisoformat(exists["created_at"]) + BOOKING_RESPONSE_WINDOW
+                >= parse_timestamp(exists["created_at"]) + BOOKING_RESPONSE_WINDOW
             ):
                 raise HTTPException(
                     status_code=409,

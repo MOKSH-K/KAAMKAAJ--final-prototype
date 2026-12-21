@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="api-config.js"></script>
     <script src="auth-session.js"></script>
+    <script src="apartment-address.js" defer></script>
     <title>KAAMKAAJ Signup</title>
     <style>
         * {
@@ -105,7 +106,8 @@
             font-weight: 500;
         }
 
-        input {
+        input,
+        select {
             width: 100%;
             padding: 10px;
             border: 1px solid #ccc;
@@ -115,8 +117,22 @@
             transition: border-color 0.2s;
         }
 
-        input:focus {
+        input:focus,
+        select:focus {
             border-color: #666;
+        }
+
+        .apartment-address-picker {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .address-picker-title {
+            margin-bottom: 6px;
+            font-size: 14px;
+            color: #555;
+            font-weight: 500;
         }
 
         .btn {
@@ -248,9 +264,24 @@
                     <input type="tel" id="u-phone" required placeholder="10-digit number">
                 </div>
                 <div class="form-group">
-                    <label for="u-address">Home / Service Address</label>
-                    <input type="text" id="u-address" required maxlength="500"
-                           placeholder="Enter the address where you need service">
+                    <p class="address-picker-title" id="signup-address-title">
+                        Home / Service Address (Krishna Greens Apartment)
+                    </p>
+                    <div class="apartment-address-picker" id="signup-apartment-address"
+                         data-apartment-address role="group" aria-labelledby="signup-address-title">
+                        <div>
+                            <label for="signup-address-block">Block</label>
+                            <select id="signup-address-block" data-apartment-block required></select>
+                        </div>
+                        <div>
+                            <label for="signup-address-floor">Floor</label>
+                            <select id="signup-address-floor" data-apartment-floor required></select>
+                        </div>
+                        <div>
+                            <label for="signup-address-house">House number</label>
+                            <select id="signup-address-house" data-apartment-house required></select>
+                        </div>
+                    </div>
                 </div>
                 <div class="form-group">
                     <label for="u-reg-password">Create Password</label>
@@ -344,7 +375,9 @@
                     username: document.getElementById("u-name").value.trim(),
                     email: document.getElementById("u-reg-email").value.trim(),
                     phone_no: document.getElementById("u-phone").value.trim(),
-                    address: document.getElementById("u-address").value.trim(),
+                    address: window.KaamkaajAddress.getValue(
+                        document.getElementById("signup-apartment-address")
+                    ),
                     password: document.getElementById("u-reg-password").value
                 };
 
