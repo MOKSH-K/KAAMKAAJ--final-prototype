@@ -8,6 +8,7 @@
     <title>KAAMKAAJ - Booking Submission</title>
     <script src="api-config.js"></script>
     <script src="auth-session.js"></script>
+    <script src="apartment-address.js" defer></script>
     <script>window.KaamkaajAuth.check("user");</script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -175,11 +176,29 @@
             </div>
 
             <div class="form-group">
-                <label for="user-service-address">Service address (saved to your profile):</label>
-                <input class="service-address-input" type="text" id="user-service-address"
-                       name="address" maxlength="500" autocomplete="street-address" required>
+                <p class="address-picker-title" id="booking-address-title">
+                    Service address (saved to your profile):
+                </p>
+                <div class="apartment-address-picker" id="booking-apartment-address"
+                     data-apartment-address role="group" aria-labelledby="booking-address-title">
+                    <div>
+                        <label for="booking-address-block">Block</label>
+                        <select class="service-address-input" id="booking-address-block"
+                                data-apartment-block required></select>
+                    </div>
+                    <div>
+                        <label for="booking-address-floor">Floor</label>
+                        <select class="service-address-input" id="booking-address-floor"
+                                data-apartment-floor required></select>
+                    </div>
+                    <div>
+                        <label for="booking-address-house">House number</label>
+                        <select class="service-address-input" id="booking-address-house"
+                                data-apartment-house required></select>
+                    </div>
+                </div>
                 <p id="service-address-error" class="field-error" role="alert" hidden>
-                    Enter the address where you need the service.
+                    Select your block and house number.
                 </p>
             </div>
 
@@ -247,7 +266,10 @@
                     throw new Error("Please sign in with a user account to book a service.");
                 }
                 csrfToken = session.csrf_token;
-                document.getElementById("user-service-address").value = session.address || "";
+                window.KaamkaajAddress.setValue(
+                    document.getElementById("booking-apartment-address"),
+                    session.address
+                );
             } catch (error) {
                 const redirectTarget = "booking_submission.html" + window.location.search;
                 window.location.replace("login.html?redirect=" + encodeURIComponent(redirectTarget));
@@ -293,7 +315,8 @@
             if (bookingForm) {
                 const propertyTypeList = bookingForm.querySelector(".property-type-list");
                 const propertyTypeError = document.getElementById("property-type-error");
-                const serviceAddressInput = document.getElementById("user-service-address");
+                const apartmentAddressPicker = document.getElementById("booking-apartment-address");
+                const addressSelectors = apartmentAddressPicker.querySelectorAll("select");
                 const serviceAddressError = document.getElementById("service-address-error");
                 const bookingStatus = document.getElementById("booking-status");
 
@@ -302,10 +325,16 @@
                     propertyTypeList.removeAttribute("aria-invalid");
                     propertyTypeError.hidden = true;
                 });
-                serviceAddressInput.addEventListener("input", () => {
-                    serviceAddressInput.classList.remove("invalid");
-                    serviceAddressInput.removeAttribute("aria-invalid");
-                    serviceAddressError.hidden = true;
+                addressSelectors.forEach((selector) => {
+                    selector.addEventListener("change", () => {
+                        if (window.KaamkaajAddress.getValue(apartmentAddressPicker)) {
+                            addressSelectors.forEach((addressSelector) => {
+                                addressSelector.classList.remove("invalid");
+                                addressSelector.removeAttribute("aria-invalid");
+                            });
+                            serviceAddressError.hidden = true;
+                        }
+                    });
                 });
 
                 bookingForm.addEventListener("submit", async (e) => {
@@ -314,14 +343,19 @@
                         bookingForm.querySelectorAll('input[name="services"]:checked')
                     ).map((input) => input.value);
                     const propertyType = bookingForm.querySelector('input[name="property_type"]:checked');
-                    const address = serviceAddressInput.value.trim();
+                    const address = window.KaamkaajAddress.getValue(apartmentAddressPicker);
                     const submitButton = bookingForm.querySelector('button[type="submit"]');
 
                     if (!address) {
-                        serviceAddressInput.classList.add("invalid");
-                        serviceAddressInput.setAttribute("aria-invalid", "true");
+                        addressSelectors.forEach((selector) => {
+                            selector.classList.add("invalid");
+                            selector.setAttribute("aria-invalid", "true");
+                        });
                         serviceAddressError.hidden = false;
-                        serviceAddressInput.focus({ preventScroll: true });
+                        const firstUnselected = Array.from(addressSelectors).find(
+                            (selector) => !selector.value
+                        );
+                        (firstUnselected || addressSelectors[0]).focus({ preventScroll: true });
                         return;
                     }
 
