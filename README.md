@@ -130,12 +130,41 @@ KaamKaaj is being developed using web technologies and a Python-based backend.
 | Layer | Technology |
 |---|---|
 | Frontend | HTML5, CSS3, JavaScript |
-| Backend | Python, Django |
-| API | Django REST Framework |
-| Database | MySQL |
+| Backend | FastAPI (Python) |
+| API | FastAPI |
+| Database | PostgreSQL (Supabase) |
 | Version Control | Git & GitHub |
-| Frontend Deployment | Vercel (planned) |
-| Backend Deployment | Render (planned) |
+| Application Deployment | Vercel Functions |
+
+## 🗄️ Backend Setup
+
+The FastAPI backend and PostgreSQL migration are in `Hussain/`. The first
+backend startup applies any unapplied SQL migrations automatically. Configure
+`DATABASE_URL` with the PostgreSQL connection string in your local environment
+or hosting provider's secret settings; never commit it to the repository.
+
+To run the API locally from the repository root:
+
+```powershell
+py -m pip install -r requirements.txt
+$env:DATABASE_URL = "<your-private-postgresql-connection-string>"
+py -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+The API and frontend are served from the same origin when using this local
+server. Check `http://127.0.0.1:8000/health` for API health.
+
+### Vercel deployment
+
+Import this repository into Vercel with the repository root as the project
+root. Vercel detects the root `requirements.txt` and `main.py` FastAPI
+entrypoint, and serves the frontend through the same app; no separate API
+origin or rewrite configuration is needed. Add `DATABASE_URL` in the Vercel
+project's Environment Variables before deploying. Use the private PostgreSQL
+connection string for the Supabase project, keep it out of Git, and redeploy
+after changing it. The Vercel runtime sets secure-cookie behavior
+automatically. The first app startup checks and applies any migration not
+already recorded in `schema_migrations`.
 
 ## 🎯 Our Initial Target Audience
 
@@ -155,8 +184,9 @@ The idea is to start locally, understand the needs of residential communities, a
 - [x] Establish separate customer and worker experiences.
 - [x] Develop the initial customer portal.
 - [x] Begin development of the worker portal.
-- [ ] Complete backend and database integration.
-- [ ] Implement and test the booking workflow.
+- [x] Rebuild the backend and API with PostgreSQL support.
+- [x] Apply the initial production PostgreSQL migration.
+- [ ] Deploy the Vercel app and test the live booking workflow.
 - [ ] Test the platform with users and workers.
 - [ ] Prepare for the initial launch.
 - [ ] Expand service availability across more neighbourhoods.
