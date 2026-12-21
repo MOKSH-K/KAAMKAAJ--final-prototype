@@ -1050,6 +1050,17 @@ button {
             font: inherit;
         }
 
+        .apartment-address-picker {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .address-picker-title {
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+
         .service-address-input.invalid {
             border-color: #dc3545;
             background: #fff2f2;
@@ -1058,15 +1069,20 @@ button {
         /* Select Services */
         .services-grid-selectable {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 15px;
             margin-bottom: 0.5rem;
+        }
+        .service-option {
+            display: block;
+            min-width: 0;
         }
         .service-option input[type="checkbox"] {
             display: none;
         }
         .service-option .service-card-content {
             height: 130px;
+            width: 100%;
             border: 1px solid #e1e8ed;
             border-radius: 9px;
             display: flex;
@@ -1124,6 +1140,17 @@ button {
 
         .service-option input[type="checkbox"]:checked + .service-card-content .service-icon {
             background: #ffffff;
+        }
+
+        @media (max-width: 600px) {
+            .booking-section {
+                padding: 2rem 1rem;
+            }
+
+            .services-grid-selectable {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 12px;
+            }
         }
 
         /* Property Type Radio Buttons */
